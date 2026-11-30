@@ -527,6 +527,9 @@ class SiteAgentHarness:
         audit_pushes = 0
         quality_pushes = 0
         checkpoint_prompt_at = 0
+        unchanged_read_rounds = 0
+        forced_draft_attempts = 0
+        read_frontier = None
         repair_focus: tuple[str, tuple[str, ...]] | None = None
         review_data: dict[str, Any] | None = None
         review_info: dict[str, Any] = {}
@@ -871,6 +874,28 @@ class SiteAgentHarness:
                     system["content"] = system["content"] + "\n\n" + skill_note
                     request_messages[0] = system
                 progress_note = _render_read_progress(read_progress, last_written)
+                current_frontier = frozenset(
+                    (key, entry["complete"], entry["next"]) for key, entry in read_progress.items()
+                )
+                unchanged_read_rounds = unchanged_read_rounds + 1 if read_frontier == current_frontier else 0
+                read_frontier = current_frontier
+                read_files = [
+                    key.split(":", 1)[1].casefold() for key in read_progress
+                    if key.startswith(("read_xlsx:", "read_text:", "read_offer_rows:"))
+                ]
+                force_draft_write = bool(
+                    runtime.docs and runtime.bids and not last_written and unchanged_read_rounds >= 3
+                    and forced_draft_attempts < 2
+                    and all(any(file.startswith(str(root).casefold().rstrip("\\/")) for file in read_files)
+                            for root in (runtime.docs, runtime.bids))
+                )
+                if force_draft_write:
+                    forced_draft_attempts += 1
+                    unchanged_read_rounds = 0
+                    progress_note = (
+                        "Чтение повторяется. Сейчас запиши черновик через write_xlsx на основе уже подтверждённых фактов. "
+                        "Покажи неизвестное в замечаниях и продолжи чтение после записи. Это рабочий черновик."
+                    )
                 request_checkpoint = False
                 exact_cells = []
                 unapplied = remaining_decisions()
@@ -975,6 +1000,8 @@ class SiteAgentHarness:
                 if progress_note:
                     request_messages.append({"role": "user", "content": progress_note})
                 round_tools = active_tools
+                if force_draft_write:
+                    round_tools = [tool for tool in round_tools if tool["function"]["name"] == "write_xlsx"]
                 if last_written and runtime.docs and runtime.bids and self._prompt_version >= 41:
                     round_tools = [tool for tool in round_tools if tool["function"]["name"] != "write_xlsx"]
                 if unapplied:
