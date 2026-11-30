@@ -122,6 +122,8 @@ class ProviderProbeTests(unittest.TestCase):
         output = io.StringIO()
         with patch.object(PROBE, "llm_provider", return_value="openai_compatible"), patch.object(
             PROBE, "llm_configured", return_value=True
+        ), patch.object(PROBE, "api_keys", return_value=["test-key"]), patch.object(
+            PROBE, "model_fallbacks", return_value=["test-model"]
         ), patch.object(PROBE, "chat_completion", return_value=fake) as completion, patch.object(
             PROBE, "provider_display_name", return_value="OpenRouter"
         ), contextlib.redirect_stdout(output):
@@ -143,6 +145,8 @@ class ProviderProbeTests(unittest.TestCase):
         output = io.StringIO()
         with patch.object(PROBE, "llm_provider", return_value="openai_compatible"), patch.object(
             PROBE, "llm_configured", return_value=True
+        ), patch.object(PROBE, "api_keys", return_value=["test-key"]), patch.object(
+            PROBE, "model_fallbacks", return_value=["test-model"]
         ), patch.object(PROBE, "chat_completion", return_value={"choices": [{"message": {"content": "done"}}]}), contextlib.redirect_stdout(output):
             result = PROBE.main()
         self.assertEqual(result, 1)
