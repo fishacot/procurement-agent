@@ -880,13 +880,13 @@ class SiteAgentHarness:
                 unchanged_read_rounds = unchanged_read_rounds + 1 if read_frontier == current_frontier else 0
                 read_frontier = current_frontier
                 read_files = [
-                    key.split(":", 1)[1].casefold() for key in read_progress
+                    key.split(":", 1)[1].casefold().replace("\\", "/") for key in read_progress
                     if key.startswith(("read_xlsx:", "read_text:", "read_offer_rows:"))
                 ]
                 force_draft_write = bool(
                     runtime.docs and runtime.bids and not last_written and unchanged_read_rounds >= 3
                     and forced_draft_attempts < 2
-                    and all(any(file.startswith(str(root).casefold().rstrip("\\/")) for file in read_files)
+                    and all(any(file.startswith(str(root).casefold().replace("\\", "/").rstrip("/") + "/") for file in read_files)
                             for root in (runtime.docs, runtime.bids))
                 )
                 if force_draft_write:
