@@ -29,6 +29,43 @@ class ProcurementRoundTripTests(unittest.TestCase):
         self.assertEqual(result.error, "missing_source_folder")
         completion.assert_not_called()
 
+    def test_repeating_reads_redirects_model_to_a_draft_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            docs, bids = root / "docs", root / "bids"
+            docs.mkdir()
+            bids.mkdir()
+            paths = [docs / "tender.txt", bids / "offer.txt"]
+            for path in paths:
+                path.write_text("Проверяемый текст", encoding="utf-8")
+            tool_sets = []
+
+            def completion(messages, tools):
+                names = {tool["function"]["name"] for tool in tools}
+                tool_sets.append(names)
+                if names == {"write_xlsx"}:
+                    return {"choices": [{"message": {"role": "assistant", "content": "Черновик не записан."}}]}
+                calls = [tool_call("read_text", {"path": str(path)})["choices"][0]["message"]["tool_calls"][0]
+                         for path in paths]
+                for index, call in enumerate(calls):
+                    call["id"] += str(index)
+                return {"choices": [{"message": {"role": "assistant", "tool_calls": calls}}]}
+
+            with (
+                patch("app.operator.harness.runner.MAX_TOOL_ROUNDS", 5),
+                patch("app.operator.harness.runner.chat_completion", side_effect=completion),
+                patch("app.operator.harness.runner.execute_tool", side_effect=lambda _name, args, **_: json.dumps({
+                    "path": args["path"], "truncated": False,
+                })),
+                patch("app.operator.harness.runner.build_review", return_value={"ready": False, "counts": {}}),
+                patch("app.operator.harness.runner.save_review", return_value={"url": "/review", "html": "review.html"}),
+            ):
+                agent = SiteAgentHarness([], {"procedure": "COM12345678901", "docs": str(docs), "bids": str(bids)}, 41)
+                agent.run_turn("Разобрать")
+            self.assertIn("read_text", tool_sets[0])
+            self.assertEqual(tool_sets[-1], {"write_xlsx"})
+            self.assertTrue(agent.context["pending_read_progress"])
+
     def test_late_question_pauses_even_after_copy_and_answer_is_applied_before_release(self):
         procedure = "COM12345678901"
         with tempfile.TemporaryDirectory() as temp:
