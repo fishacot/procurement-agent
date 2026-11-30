@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Procurement Agent v4</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap brand">
+      <div>
+        <div class="gold"></div>
+        <h1>Procurement Agent v4</h1>
+        <p>Разбор заявок — <strong>только ИИ-оператор</strong> в чате на этом сайте.</p>
+      </div>
+      <div class="actions">
+        <a class="button secondary" href="{{ url_for('agent_page') }}">Полноэкранный чат</a>
+        <span>127.0.0.1:8443</span>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="wrap grid home-grid">
+      <section class="card">
+        <h2>Входные данные для оператора</h2>
+        <p class="hint">Поля ниже не запускают разбор сами — их читает <strong>ИИ-оператор</strong> при нажатии «Выполнить на сайте».</p>
+        {% if demo_available %}
+        <p class="note"><a href="{{ url_for('index', demo=1) }}">Подставить демо {{ demo_procedure }}</a></p>
+        {% endif %}
+        {% if error %}
+        <div class="error">{{ error }}</div>
+        {% endif %}
+        <div class="grid" id="procedure-fields">
+          <div>
+            <label for="procedure">Номер процедуры</label>
+            <input id="procedure" name="procedure" placeholder="COM12345678901" value="{{ form.procedure }}">
+          </div>
+          <div>
+            <label for="docs">Папка с закупочной документацией</label>
+            <input id="docs" name="docs" placeholder="C:\Закупки\документация" value="{{ form.docs }}">
+          </div>
+          <div>
+            <label for="bids">Папка с заявками участников</label>
+            <input id="bids" name="bids" placeholder="C:\Закупки\заявки" value="{{ form.bids }}">
+          </div>
+          <div>
+            <label for="template">Шаблон свода</label>
+            <select id="template" name="template">
+              <option value="auto" {% if form.template == 'auto' %}selected{% endif %}>Авто</option>
+              <option value="svod1" {% if form.template == 'svod1' %}selected{% endif %}>Свод 1</option>
+              <option value="svod2" {% if form.template == 'svod2' %}selected{% endif %}>Свод 2</option>
+            </select>
+          </div>
+          <details>
+            <summary>Подписи для титульного слайда</summary>
+            <div class="grid" style="margin-top: 12px;">
+              <div>
+                <label for="event_date">Дата</label>
+                <input id="event_date" name="event_date" value="{{ form.event_date }}">
+              </div>
+              <div>
+                <label for="executor">Исполнитель</label>
+                <input id="executor" name="executor" value="{{ form.executor }}">
+              </div>
+              <div>
+                <label for="initiator">Инициатор</label>
+                <input id="initiator" name="initiator" value="{{ form.initiator }}">
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+      <section class="card agent-embed">
+        <h2>ИИ-оператор — единственный запуск разбора</h2>
+        <p class="hint" id="agent-usage-summary" aria-live="polite">Загружается накопительный расход токенов…</p>
+        <p class="hint">
+          Промпт v{{ agent_prompt_version }}, маршрут: <strong>{{ agent_provider }}</strong>.
+          {% if agent_engine == 'llm' %}Модель: <strong>{{ agent_model }}</strong>.{% else %}<strong class="error">Нет ключа LLM</strong> — задайте ключ выбранного провайдера в <code>.env</code> и перезапустите <code>run.bat</code>.{% endif %}
+        </p>
+        {% if agent_provider_is_remote %}
+        <p class="error"><strong>Внешний API:</strong> извлечённый текст закупочных документов и заявки участников отправляются выбранному провайдеру. До запуска проверьте, что этому провайдеру разрешено передавать эти данные. Для тестов используйте обезличенный набор; бесплатная квота Gemini API запрещает чувствительные, конфиденциальные и персональные данные.</p>
+        {% endif %}
+        {% if not agent_ocr.pdf_ready %}
+        <p class="error"><strong>OCR сканов PDF недоступен:</strong> {{ agent_ocr.reason }}. Сканированные страницы могут остаться непроверенными; смотрите предупреждения извлечения и ревью.</p>
+        {% endif %}
+        <div class="chat-log chat-log-compact" id="chat-log">
+          <div class="chat-msg assistant"><div class="chat-bubble">Укажите номер закупки и две папки. Нажмите <strong>«Выполнить на сайте»</strong>. После проверки откроются свод, презентация и чат по отчёту. Если останутся замечания, они будут в ревью.</div></div>
+        </div>
+        <form id="chat-form" class="chat-compose">
+          <textarea id="chat-input" rows="2" placeholder="Своё поручение оператору…"></textarea>
+          <div class="actions">
+            <button type="button" id="agent-mission-btn">Выполнить на сайте</button>
+            <button type="submit" id="chat-send" class="secondary">Спросить оператора</button>
+          </div>
+        </form>
+      </section>
+      {% include '_agent_report_chat.html' %}
+      <section class="card">
+        <h2>Уже разобранные процедуры</h2>
+        {% if history %}
+        <div class="history">
+          {% for item in history %}
+          <div class="stat">
+            <span>{{ item.procedure }}</span>
+            {% if item.ready %}
+            <a href="{{ url_for('report', procedure=item.procedure) }}">Открыть отчёт</a>
+            {% else %}
+            <span class="hint">Отчёт ещё не собран</span>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="hint">Пока пусто. После прогона оператором процедура появится здесь.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+  <script>
+    window.AGENT_SESSION = "{{ agent_session_id }}";
+    window.AGENT_EMBEDDED = true;
+  </script>
+  <script src="{{ url_for('static', filename='js/report-chat.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/usage-summary.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/agent.js') }}"></script>
+</body>
+</html>

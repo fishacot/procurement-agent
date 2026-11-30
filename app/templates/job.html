@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Разбор {{ job.procedure }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% if job.status == 'running' %}
+  <meta http-equiv="refresh" content="2">
+  {% elif job.status == 'done' %}
+  <meta http-equiv="refresh" content="1;url={{ url_for('report', procedure=job.procedure) }}">
+  {% endif %}
+</head>
+<body>
+  <header class="top">
+    <div class="wrap brand">
+      <div>
+        <div class="gold"></div>
+        <h1>{{ job.procedure }}</h1>
+        <p>
+          {% if job.status == 'running' %}Агент читает локальные файлы.{% elif job.status == 'done' %}Готово.{% else %}Остановка.{% endif %}
+        </p>
+      </div>
+      <a href="{{ url_for('index') }}">На главную</a>
+    </div>
+  </header>
+  <main>
+    <div class="wrap card">
+      {% if job.error %}
+      <div class="error">{{ job.error }}</div>
+      {% endif %}
+      <div class="log">{{ job.messages | join('\n') }}</div>
+      {% if job.status == 'done' %}
+      <p><a class="button" href="{{ url_for('report', procedure=job.procedure) }}">Открыть отчёт</a></p>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

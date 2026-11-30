@@ -1,0 +1,18 @@
+      <dialog class="report-chat-dialog" id="report-chat-dialog" aria-labelledby="report-chat-title">
+        <section class="report-chat">
+          <div class="report-chat-heading">
+            <div>
+              <h2 id="report-chat-title">Уточнения по готовому своду</h2>
+              <p class="hint">Агент сверяется с итоговой книгой и исходными папками этой закупки. Он отвечает на вопросы, но не меняет файлы.</p>
+            </div>
+            <button type="button" class="secondary report-chat-close" id="close-report-chat" aria-label="Закрыть диалог">Закрыть</button>
+          </div>
+          <div class="chat-log report-chat-log" id="report-chat-log" aria-live="polite">
+            <div class="chat-msg assistant"><div class="chat-bubble">Задайте вопрос по готовому своду. Если подтверждения в источниках нет, я сообщу об этом.</div></div>
+          </div>
+          <form class="chat-compose report-chat-compose" id="report-chat-form">
+            <textarea id="report-chat-input" rows="2" maxlength="8000" placeholder="Например: чем подтверждена цена участника?" aria-label="Вопрос по своду"></textarea>
+            <div class="actions"><button type="submit" id="report-chat-send">Отправить</button></div>
+          </form>
+        </section>
+      </dialog>

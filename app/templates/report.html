@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Свод {{ a.procedure }}</title>
+  {% if standalone %}
+  <style>{{ css }}</style>
+  {% else %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% endif %}
+</head>
+<body>
+  <header class="top">
+    <div class="wrap brand">
+      <div>
+        <div class="gold"></div>
+        <h1>{{ a.template_label }} · {{ a.procedure }}</h1>
+        <p>{{ a.docs.subject }}</p>
+      </div>
+      {% if not standalone %}
+      <a href="{{ url_for('index') }}">На главную</a>
+      {% endif %}
+    </div>
+  </header>
+  <main>
+    <div class="wrap grid">
+      <section class="card">
+        <p class="hint">{{ a.event_date }} · исполнитель: {{ a.executor }} · инициатор: {{ a.initiator }} · собрано {{ a.generated_at }}</p>
+        <div class="banner">Черновой разбор для специалиста. Агент не меняет статус процедуры, не прикрепляет документы и не отправляет запросы. Бюджетная экономия не показана.</div>
+        {% if not standalone %}
+        <div class="actions">
+          <a class="button" href="{{ url_for('download', procedure=a.procedure, kind='xlsx') }}">Скачать Excel</a>
+          <a class="button" href="{{ url_for('download', procedure=a.procedure, kind='pptx') }}">Скачать PowerPoint</a>
+          <a class="button secondary" href="{{ url_for('download', procedure=a.procedure, kind='html') }}">Скачать HTML</a>
+          <a class="button secondary" href="{{ url_for('download', procedure=a.procedure, kind='txt') }}">Скачать черновики</a>
+          {% if report_chat_ready %}
+          <button type="button" id="open-report-chat" class="secondary">Уточнить у агента</button>
+          {% else %}
+          <span class="hint report-chat-unavailable">Чат недоступен: настройте LLM API</span>
+          {% endif %}
+        </div>
+        <p class="hint" id="agent-usage-summary" aria-live="polite">Загружается накопительный расход токенов…</p>
+        {% if report_chat_ready and agent_provider_is_remote %}
+        <div class="banner" role="note"><strong>Внешний API:</strong> вопросы, данные свода и выбранные фрагменты исходных документов будут отправлены настроенному провайдеру. До использования чата убедитесь, что передача этих данных разрешена.</div>
+        {% endif %}
+        {% if report_chat_ready and not agent_ocr.pdf_ready %}
+        <div class="banner" role="note"><strong>OCR сканов PDF недоступен:</strong> {{ agent_ocr.reason }}. При вопросе о сканах чат может не найти сведения, не попавшие в извлечённый текст.</div>
+        {% endif %}
+        {% else %}
+        <p>Файлы Excel и PowerPoint лежат в этой же папке output.</p>
+        {% endif %}
+        <div class="stats">
+          <div class="stat"><span>Заявок</span><b>{{ a.participants|length }}</b></div>
+          <div class="stat"><span>Победитель</span><b>{{ a.winner or "не определён" }}</b></div>
+          <div class="stat"><span>Цена победителя</span><b>{{ a.winner_price|money }}</b></div>
+          <div class="stat"><span>Закупочная экономия</span><b>{{ a.savings_amount|money }}</b></div>
+          <div class="stat"><span>Экономия, %</span><b>{{ a.savings_percent|pct }}</b></div>
+          <div class="stat"><span>НМЦ</span><b>{% if a.docs.nmc is not none %}{{ a.docs.nmc|money }}{% else %}не установлена{% endif %}</b></div>
+        </div>
+        <p>{{ a.savings_note }}</p>
+        {% if a.score_mode == "points" %}
+        <p>Оценка в баллах. Веса:
+          {% for criterion in a.docs.criteria %}
+          {{ criterion.title }} {{ criterion.weight }}{% if not loop.last %}; {% endif %}
+          {% endfor %}
+        </p>
+        {% else %}
+        <p>Ранжир по цене: лучше более низкая итоговая цена среди заявок, прошедших блок-факторы.</p>
+        {% endif %}
+        {% if a.warnings %}
+        <div class="banner">
+          {% for warning in a.warnings %}
+          <div>{{ warning }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </section>
+
+      {% if not standalone and report_chat_ready %}
+      <dialog class="report-chat-dialog" id="report-chat-dialog" aria-labelledby="report-chat-title">
+        <section class="report-chat">
+        <div class="report-chat-heading">
+          <div>
+            <h2 id="report-chat-title">Вопросы по отчёту</h2>
+            <p class="hint">Можно спросить о цифрах, участниках, ранжире, блок-факторах и замечаниях. {% if report_sources_available %}При необходимости чат сверится с исходными папками закупки и укажет использованные файлы.{% else %}Исходные папки этой закупки недоступны, поэтому чат ответит только по данным отчёта.{% endif %} Файлы не изменяются.</p>
+          </div>
+          <button type="button" class="secondary report-chat-close" id="close-report-chat" aria-label="Закрыть диалог">Закрыть</button>
+        </div>
+        <div class="chat-log report-chat-log" id="report-chat-log" aria-live="polite">
+          <div class="chat-msg assistant"><div class="chat-bubble">Задайте вопрос по этому отчёту. Если нужной информации в нём нет, я прямо сообщу об этом.</div></div>
+        </div>
+        <form class="chat-compose report-chat-compose" id="report-chat-form">
+          <textarea id="report-chat-input" rows="2" maxlength="8000" placeholder="Например: почему участник занял второе место?" aria-label="Вопрос по отчёту"></textarea>
+          <div class="actions"><button type="submit" id="report-chat-send">Отправить</button></div>
+        </form>
+        <script>
+          window.REPORT_CHAT_ID = {{ report_chat_id|tojson }};
+          window.REPORT_CHAT_PROCEDURE = {{ a.procedure|tojson }};
+        </script>
+        <script src="{{ url_for('static', filename='js/report-chat.js') }}"></script>
+        </section>
+      </dialog>
+      {% endif %}
+
+      <section class="card">
+        <h2>Ранжир</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Участник</th>
+                <th>БФ</th>
+                <th>Короткий список</th>
+                <th>Цена, руб. с НДС</th>
+                <th>Переторжка</th>
+                <th>Отклонение</th>
+                <th>Демпинг</th>
+                {% if a.score_mode == "points" %}<th>Баллы</th>{% endif %}
+                <th>Ранг</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in a.participants %}
+              <tr class="{{ 'winner' if item.rank == '1' else '' }}">
+                <td>{{ item.name }}{% if item.inn %}<br>ИНН {{ item.inn }}{% endif %}</td>
+                <td class="{{ 'ok' if item.bf_ok else 'bad' }}">{{ "ДА" if item.bf_ok else "НЕТ" }}</td>
+                <td>{{ "ДА" if item.shortlist else "НЕТ" }}</td>
+                <td>{{ item.price|money }}</td>
+                <td>{{ item.retorg_price|money }}</td>
+                <td>{{ item.deviation_pct|pct }}</td>
+                <td class="{{ 'bad' if item.dumping == 'ДА' else '' }}">{{ item.dumping }}</td>
+                {% if a.score_mode == "points" %}<td>{{ item.total_score if item.total_score is not none else "—" }}</td>{% endif %}
+                <td>{{ item.rank }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">Опорное среднее без максимальной и минимальной цены: {{ a.trimmed_mean|money }}. Порог демпинга: {{ a.dumping_threshold|money }}. Среднее цен заявок, соответствующих БФ: {{ a.avg_bf|money }}.</p>
+      </section>
+
+      <section class="card">
+        <h2>Блок-факторы</h2>
+        {% if not a.docs.factors %}
+        <p>В документации блок-факторы не выделены.</p>
+        {% endif %}
+        {% for item in a.participants %}
+        <details {% if loop.first %}open{% endif %}>
+          <summary>{{ item.name }} — {{ "соответствует" if item.bf_ok else "не соответствует" }}</summary>
+          {% if item.checks %}
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>№</th>
+                  <th>Блок-фактор</th>
+                  <th>Документы</th>
+                  <th>Соответствует</th>
+                  <th>Комментарий</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for check in item.checks %}
+                <tr>
+                  <td>{{ check.number }}</td>
+                  <td>{{ check.factor }}</td>
+                  <td class="{{ 'ok' if check.presented == 'ДА' else 'bad' }}">{{ check.presented }}</td>
+                  <td class="{{ 'ok' if check.complies == 'ДА' else 'bad' }}">{{ check.complies }}</td>
+                  <td>{{ check.comment }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% endif %}
+          {% if item.missing_docs %}
+          <p><b>Не хватает:</b> {{ item.missing_docs | join("; ") }}</p>
+          {% endif %}
+          {% if item.unsigned %}
+          <p><b>Подписание:</b> {{ item.unsigned | join("; ") }}</p>
+          {% endif %}
+          {% if item.empty_fields %}
+          <p><b>Пустые поля:</b> {{ item.empty_fields | join("; ") }}</p>
+          {% endif %}
+          {% if item.comment %}<p class="hint">{{ item.comment }}</p>{% endif %}
+        </details>
+        {% endfor %}
+      </section>
+
+      <section class="card">
+        <h2>Черновики запросов</h2>
+        <p class="hint">Только текст для копирования. На площадку ничего не уходит.</p>
+        {% if a.drafts %}
+        <div class="drafts">
+          {% for draft in a.drafts %}
+          <article>
+            <h3>{{ draft.participant }} — {{ draft.subject }}</h3>
+            <textarea id="draft-{{ loop.index }}" readonly>{{ draft.body }}</textarea>
+            <p><button type="button" data-copy-target="draft-{{ loop.index }}">Копировать</button></p>
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p>Недостающие документы не выявлены. Черновик запроса не требуется.</p>
+        {% endif %}
+      </section>
+
+    </div>
+  </main>
+  <script>
+    document.querySelectorAll("[data-copy-target]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const area = document.getElementById(button.getAttribute("data-copy-target"));
+        if (!area) return;
+        try {
+          await navigator.clipboard.writeText(area.value);
+        } catch (error) {
+          area.focus();
+          area.select();
+          document.execCommand("copy");
+        }
+        const previous = button.textContent;
+        button.textContent = "Скопировано";
+        setTimeout(() => { button.textContent = previous; }, 1600);
+      });
+    });
+  </script>
+  {% if not standalone %}
+  <script src="{{ url_for('static', filename='js/usage-summary.js') }}"></script>
+  {% endif %}
+</body>
+</html>
