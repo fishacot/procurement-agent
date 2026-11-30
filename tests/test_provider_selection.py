@@ -11,6 +11,18 @@ from app.web import create_app
 
 
 class ProviderSelectionTests(unittest.TestCase):
+    def test_model_keepalives_do_not_extend_the_request_deadline(self):
+        with (
+            patch.dict(os.environ, {"OPENAI_REQUEST_TIMEOUT_SECONDS": "10"}),
+            patch.object(llm.urllib.request, "urlopen") as urlopen,
+            patch.object(llm.time, "monotonic", side_effect=[0, 2, 7, 11]),
+        ):
+            response = urlopen.return_value.__enter__.return_value
+            response.read1.return_value = b" "
+            with self.assertRaises(TimeoutError):
+                llm._request_with_key("test-key", b"{}", "https://example.invalid/v1/chat/completions")
+        self.assertEqual(response.read1.call_count, 2)
+
     def test_empty_fallback_setting_uses_only_the_selected_model(self):
         env = {
             "OPENAI_MODEL": "openrouter/free",
