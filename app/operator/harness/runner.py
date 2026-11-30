@@ -18,7 +18,7 @@ from app.operator.llm import LlmError, chat_completion
 from app.operator.prompts import build_messages_for_turn, stage_skill_block
 from app.operator.procurement_decisions import DECISION_TOOL, new_questions, unapplied_answers
 from app.operator.quality_review import _bounded_tool_result, _fingerprint, build_review, save_review
-from app.operator.settings import MAX_TOOL_ROUNDS
+from app.operator.settings import MAX_TOOL_ROUNDS, MAX_TURN_SECONDS
 from app.operator.svod_audit import audit_workbook, delivery_nudge
 from app.operator.tools import TOOL_DEFINITIONS, execute_tool
 from app.operator.usage_ledger import record_current_usage
@@ -857,7 +857,11 @@ class SiteAgentHarness:
             ])
 
         try:
+            paused_for_time = False
             for _round in range(MAX_TOOL_ROUNDS):
+                if time.perf_counter() - turn_started >= MAX_TURN_SECONDS:
+                    paused_for_time = True
+                    break
                 refresh_audit()
                 llm_started = time.perf_counter()
                 request_messages = request_history()
@@ -1140,11 +1144,15 @@ class SiteAgentHarness:
                     )
 
             nudge = delivery_nudge_for_turn()
-            reply = "Достигнут лимит шагов инструментов. Продолжи с сохранённого состояния и повтори недостающие проверки."
+            reply = (
+                "Достигнут лимит времени этого хода. Продолжите проверку с сохранённого состояния."
+                if paused_for_time else
+                "Достигнут лимит шагов инструментов. Продолжите проверку с сохранённого состояния."
+            )
             if nudge and runtime.docs and runtime.bids:
-                reply = "Файл не готов.\n" + nudge
+                reply += "\n" + nudge
             if runtime.docs and runtime.bids:
-                make_quality_review(use_llm=not nudge)
+                make_quality_review(use_llm=not (nudge or paused_for_time))
             remember_context(True)
             return HarnessResult(
                 reply=reply,

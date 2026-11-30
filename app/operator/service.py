@@ -201,7 +201,7 @@ def _run_turn(
         "tool_log": result.tool_log,
         "timings": result.timings,
         "review": result.review,
-        "resume_available": bool(session.context.get("pending_svod_path")),
+        "resume_available": bool(session.context.get("pending_svod_path") or session.context.get("pending_read_progress")),
         "decision_questions": session.context.get("procurement_questions") or [],
         "draft_path": result.draft_path,
         "workbook_path": result.workbook_path,

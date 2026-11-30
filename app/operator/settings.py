@@ -11,6 +11,7 @@ PROMPTS_DIR = ROOT / "docs" / "agent-prompts"
 INBOX_ROOT = DATA_ROOT / "inbox"
 DEFAULT_PROMPT_VERSION = 41
 MAX_TOOL_ROUNDS = 48
+MAX_TURN_SECONDS = 180
 _LLM_PROVIDERS = {"auto", "cursor", "openai_compatible"}
 
 
