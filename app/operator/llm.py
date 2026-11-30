@@ -32,8 +32,18 @@ def _request_with_key(key: str, payload: bytes, url: str) -> str:
         timeout = min(180, max(10, int(os.environ.get("OPENAI_REQUEST_TIMEOUT_SECONDS", "90"))))
     except ValueError:
         timeout = 90
+    started = time.monotonic()
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8")
+        chunks = bytearray()
+        while True:
+            if time.monotonic() - started >= timeout:
+                raise TimeoutError("Model response exceeded the request deadline")
+            chunk = resp.read1(64 * 1024)
+            if not chunk:
+                return chunks.decode("utf-8")
+            chunks.extend(chunk)
+            if len(chunks) > 8 * 1024 * 1024:
+                raise LlmError("Ответ модели превышает допустимый размер. Продолжите разбор небольшими шагами.")
 
 
 def _parse_http_error(exc: urllib.error.HTTPError, model: str) -> str:
