@@ -7,7 +7,7 @@ import time
 import urllib.error
 import urllib.request
 
-from app.operator.settings import api_base, api_keys, cursor_api_key, cursor_model, provider_configuration_error, uses_cursor_provider
+from app.operator.settings import api_base, api_keys, cursor_api_key, cursor_model, llm_configured, uses_cursor_provider
 
 _CACHE: dict[str, tuple[list[str], float]] = {}
 _LOCK = threading.Lock()
@@ -24,7 +24,7 @@ def _cache_key() -> str:
 
 
 def fetch_model_ids() -> list[str]:
-    if provider_configuration_error():
+    if not llm_configured():
         return []
     key = _cache_key()
     with _LOCK:

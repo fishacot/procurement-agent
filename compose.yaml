@@ -1,0 +1,19 @@
+name: procurement-agent
+
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-8443}:8443"
+    environment:
+      PORT: "8443"
+      AUTH_PROVIDER: dev
+      LLM_ENABLED: "0"
+    command: ["sh", "-ec", "python scripts/build_demo_fixture.py && exec python run.py"]
+    volumes:
+      - demo-data:/var/lib/procurement
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  demo-data:

@@ -1,4 +1,7 @@
 (function () {
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+  const jsonHeaders = { "Content-Type": "application/json" };
+  if (csrfToken) jsonHeaders["X-CSRF-Token"] = csrfToken;
   const log = document.getElementById("report-chat-log");
   const form = document.getElementById("report-chat-form");
   const input = document.getElementById("report-chat-input");
@@ -52,7 +55,7 @@
       );
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: jsonHeaders,
         body: JSON.stringify({ chat_id: window.REPORT_CHAT_ID, message }),
       });
       const data = await response.json();

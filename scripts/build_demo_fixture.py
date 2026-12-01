@@ -1,6 +1,7 @@
 """Собирает демо-закупку COM99999999001 для теста сайта и оператора."""
 from __future__ import annotations
 
+import os
 import zipfile
 from pathlib import Path
 
@@ -14,12 +15,13 @@ if str(ROOT) not in sys.path:
 
 from app.env_loader import load_dotenv
 
-load_dotenv()
+if os.environ.get("PROCUREMENT_LOAD_DOTENV", "1") != "0":
+    load_dotenv()
 
 from app.config import DATA_ROOT
 
 PROCEDURE = "COM99999999001"
-FIXTURE = ROOT / "data" / "fixtures" / PROCEDURE
+FIXTURE = DATA_ROOT / "fixtures" / PROCEDURE
 INBOX = DATA_ROOT / "inbox" / PROCEDURE
 NMC = "1 500 000,00"
 

@@ -278,8 +278,12 @@ class OfferCopyTests(unittest.TestCase):
         book.close()
 
     def test_sums_and_rates_come_from_cells(self):
-        folder = ROOT / "data" / "proc" / "COM00000000022" / "output"
-        folder.mkdir(parents=True, exist_ok=True)
+        procedure_root = ROOT / "data" / "proc"
+        procedure_root.mkdir(parents=True, exist_ok=True)
+        temporary_root = tempfile.TemporaryDirectory(dir=procedure_root)
+        self.addCleanup(temporary_root.cleanup)
+        folder = Path(temporary_root.name) / "output"
+        folder.mkdir()
         offer = folder / "кп.xlsx"
         svod = folder / "Свод_тест.xlsx"
         self._offer(offer)
@@ -321,10 +325,6 @@ class OfferCopyTests(unittest.TestCase):
         self.assertFalse(str(rates["C2"].fill.fgColor.rgb or "").upper().endswith("C6EFCE"))
         self.assertNotIn("без НДС", " ".join(str(item) for item in headers))
         book.close()
-        for child in folder.iterdir():
-            child.unlink()
-        folder.rmdir()
-        folder.parent.rmdir()
 
     def test_copy_rates_preserves_existing_prices_and_vat_columns(self):
         with tempfile.TemporaryDirectory() as tmp:

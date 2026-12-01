@@ -1,5 +1,8 @@
 (function () {
   const sessionId = window.AGENT_SESSION;
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+  const jsonHeaders = { "Content-Type": "application/json" };
+  if (csrfToken) jsonHeaders["X-CSRF-Token"] = csrfToken;
   const log = document.getElementById("chat-log");
   const form = document.getElementById("chat-form");
   const input = document.getElementById("chat-input");
@@ -106,7 +109,7 @@
     try {
       const res = await fetch("/api/agent/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: jsonHeaders,
         body: JSON.stringify({
           session_id: sessionId,
           message: trimmed,
@@ -256,11 +259,14 @@
 
   if (missionBtn) {
     missionBtn.addEventListener("click", async function () {
+      for (const field of [procedureInput, docsInput, bidsInput]) {
+        if (field && !field.reportValidity()) return;
+      }
       setBusy(true);
       try {
         const res = await fetch("/api/agent/mission-text", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: jsonHeaders,
           body: JSON.stringify({ form: formPayload() }),
         });
         const data = await res.json();

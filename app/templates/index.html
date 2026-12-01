@@ -1,128 +1,137 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Procurement Agent v4</title>
+  {% if csrf_token %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
+  <title>Разбор закупки · Закупки</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
-  <header class="top">
-    <div class="wrap brand">
-      <div>
-        <div class="gold"></div>
-        <h1>Procurement Agent v4</h1>
-        <p>Разбор заявок — <strong>только ИИ-оператор</strong> в чате на этом сайте.</p>
+  {% set nav_page = 'procurement' %}
+  {% include '_workspace_nav.html' %}
+  <main class="wrap workspace" id="main">
+    <section class="workspace-hero workspace-hero-compact">
+      <div class="workspace-hero-copy">
+        <span class="eyebrow">РАБОЧИЙ КАБИНЕТ</span>
+        <h1>Разбор закупки</h1>
+        <p>Сверьте заявки с документацией и подготовьте материалы для решения закупщика.</p>
       </div>
-      <div class="actions">
-        <a class="button secondary" href="{{ url_for('agent_page') }}">Полноэкранный чат</a>
-        <span>127.0.0.1:8443</span>
-      </div>
-    </div>
-  </header>
-  <main>
-    <div class="wrap grid home-grid">
-      <section class="card">
-        <h2>Входные данные для оператора</h2>
-        <p class="hint">Поля ниже не запускают разбор сами — их читает <strong>ИИ-оператор</strong> при нажатии «Выполнить на сайте».</p>
-        {% if demo_available %}
-        <p class="note"><a href="{{ url_for('index', demo=1) }}">Подставить демо {{ demo_procedure }}</a></p>
-        {% endif %}
-        {% if error %}
-        <div class="error">{{ error }}</div>
-        {% endif %}
-        <div class="grid" id="procedure-fields">
+    </section>
+
+    <ol class="workflow-strip" aria-label="Этапы работы">
+      <li><span class="workflow-number">01</span><div><strong>Исходные материалы</strong><small>Документация и заявки</small></div></li>
+      <li><span class="workflow-number">02</span><div><strong>Сверка</strong><small>Проверка требований и цен</small></div></li>
+      <li><span class="workflow-number">03</span><div><strong>Результат</strong><small>Свод, презентация и ревью</small></div></li>
+    </ol>
+
+    <div class="workbench">
+      <section class="card procedure-panel" aria-labelledby="procedure-heading">
+        <div class="panel-heading">
           <div>
+            <span class="section-kicker">ШАГ 1 · НАСТРОЙКА</span>
+            <h2 id="procedure-heading">Параметры разбора</h2>
+          </div>
+          {% if demo_available %}
+          <a class="text-action" href="{{ url_for('index', demo=1) }}">Демоданные <span aria-hidden="true">↗</span></a>
+          {% endif %}
+        </div>
+        {% if form.procedure and form.procedure == demo_procedure %}
+        <p class="demo-note">Демонстрационная закупка · синтетические данные</p>
+        {% endif %}
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+        <div class="procedure-fields" id="procedure-fields">
+          <div class="procedure-number">
             <label for="procedure">Номер процедуры</label>
-            <input id="procedure" name="procedure" placeholder="COM12345678901" value="{{ form.procedure }}">
+            <input id="procedure" name="procedure" placeholder="COM12345678901" value="{{ form.procedure }}" spellcheck="false" required>
           </div>
-          <div>
-            <label for="docs">Папка с закупочной документацией</label>
-            <input id="docs" name="docs" placeholder="C:\Закупки\документация" value="{{ form.docs }}">
+          {% if sso_mode %}
+          <p class="hint">Агент использует документацию и заявки, назначенные вам для этой процедуры.</p>
+          {% else %}
+          <div class="source-heading">
+            <h3>Документы</h3>
+            <p class="hint" id="source-hint">Укажите пути, доступные серверу сайта. Сначала документация, затем папка с заявками.</p>
           </div>
-          <div>
-            <label for="bids">Папка с заявками участников</label>
-            <input id="bids" name="bids" placeholder="C:\Закупки\заявки" value="{{ form.bids }}">
+          <div class="source-card">
+            <span class="source-icon" aria-hidden="true"></span>
+            <div>
+              <label for="docs">1. Закупочная документация</label>
+              <input id="docs" name="docs" aria-describedby="source-hint" placeholder="Например: /data/COM…/docs" value="{{ form.docs }}" spellcheck="false" required>
+            </div>
           </div>
-          <div>
+          <div class="source-card">
+            <span class="source-icon source-icon-bids" aria-hidden="true"></span>
+            <div>
+              <label for="bids">2. Заявки участников</label>
+              <input id="bids" name="bids" aria-describedby="source-hint" placeholder="Например: /data/COM…/bids" value="{{ form.bids }}" spellcheck="false" required>
+            </div>
+          </div>
+          {% endif %}
+          <div class="template-field">
             <label for="template">Шаблон свода</label>
             <select id="template" name="template">
-              <option value="auto" {% if form.template == 'auto' %}selected{% endif %}>Авто</option>
+              <option value="auto" {% if form.template == 'auto' %}selected{% endif %}>Определить автоматически</option>
               <option value="svod1" {% if form.template == 'svod1' %}selected{% endif %}>Свод 1</option>
               <option value="svod2" {% if form.template == 'svod2' %}selected{% endif %}>Свод 2</option>
             </select>
           </div>
-          <details>
-            <summary>Подписи для титульного слайда</summary>
-            <div class="grid" style="margin-top: 12px;">
-              <div>
-                <label for="event_date">Дата</label>
-                <input id="event_date" name="event_date" value="{{ form.event_date }}">
-              </div>
-              <div>
-                <label for="executor">Исполнитель</label>
-                <input id="executor" name="executor" value="{{ form.executor }}">
-              </div>
-              <div>
-                <label for="initiator">Инициатор</label>
-                <input id="initiator" name="initiator" value="{{ form.initiator }}">
-              </div>
+          <details class="presentation-options">
+            <summary>Данные для титульного слайда</summary>
+            <div class="presentation-fields">
+              <div><label for="event_date">Дата</label><input id="event_date" name="event_date" value="{{ form.event_date }}"></div>
+              <div><label for="executor">Исполнитель</label><input id="executor" name="executor" value="{{ form.executor }}"></div>
+              <div><label for="initiator">Инициатор</label><input id="initiator" name="initiator" value="{{ form.initiator }}"></div>
             </div>
           </details>
         </div>
-      </section>
-      <section class="card agent-embed">
-        <h2>ИИ-оператор — единственный запуск разбора</h2>
-        <p class="hint" id="agent-usage-summary" aria-live="polite">Загружается накопительный расход токенов…</p>
-        <p class="hint">
-          Промпт v{{ agent_prompt_version }}, маршрут: <strong>{{ agent_provider }}</strong>.
-          {% if agent_engine == 'llm' %}Модель: <strong>{{ agent_model }}</strong>.{% else %}<strong class="error">Нет ключа LLM</strong> — задайте ключ выбранного провайдера в <code>.env</code> и перезапустите <code>run.bat</code>.{% endif %}
-        </p>
         {% if agent_provider_is_remote %}
-        <p class="error"><strong>Внешний API:</strong> извлечённый текст закупочных документов и заявки участников отправляются выбранному провайдеру. До запуска проверьте, что этому провайдеру разрешено передавать эти данные. Для тестов используйте обезличенный набор; бесплатная квота Gemini API запрещает чувствительные, конфиденциальные и персональные данные.</p>
+        {% include '_provider_notice.html' %}
         {% endif %}
-        {% if not agent_ocr.pdf_ready %}
-        <p class="error"><strong>OCR сканов PDF недоступен:</strong> {{ agent_ocr.reason }}. Сканированные страницы могут остаться непроверенными; смотрите предупреждения извлечения и ревью.</p>
-        {% endif %}
-        <div class="chat-log chat-log-compact" id="chat-log">
-          <div class="chat-msg assistant"><div class="chat-bubble">Укажите номер закупки и две папки. Нажмите <strong>«Выполнить на сайте»</strong>. После проверки откроются свод, презентация и чат по отчёту. Если останутся замечания, они будут в ревью.</div></div>
+        <div class="launch-row">
+          <button type="button" class="launch-button" id="agent-mission-btn" {% if agent_engine != 'llm' %}disabled aria-describedby="model-status"{% endif %}>
+            Начать разбор <span aria-hidden="true">→</span>
+          </button>
+          <span class="hint">Свод · презентация · проверка результата</span>
         </div>
-        <form id="chat-form" class="chat-compose">
-          <textarea id="chat-input" rows="2" placeholder="Своё поручение оператору…"></textarea>
-          <div class="actions">
-            <button type="button" id="agent-mission-btn">Выполнить на сайте</button>
-            <button type="submit" id="chat-send" class="secondary">Спросить оператора</button>
-          </div>
-        </form>
       </section>
-      {% include '_agent_report_chat.html' %}
-      <section class="card">
-        <h2>Уже разобранные процедуры</h2>
-        {% if history %}
-        <div class="history">
-          {% for item in history %}
-          <div class="stat">
-            <span>{{ item.procedure }}</span>
-            {% if item.ready %}
-            <a href="{{ url_for('report', procedure=item.procedure) }}">Открыть отчёт</a>
-            {% else %}
-            <span class="hint">Отчёт ещё не собран</span>
-            {% endif %}
-          </div>
-          {% endfor %}
-        </div>
-        {% else %}
-        <p class="hint">Пока пусто. После прогона оператором процедура появится здесь.</p>
-        {% endif %}
-      </section>
+
+      {% set embedded = true %}
+      {% set llm_ready = agent_engine == 'llm' %}
+      {% set ocr = agent_ocr %}
+      {% set provider_label = agent_provider %}
+      {% set model = agent_model %}
+      {% set prompt_version = agent_prompt_version %}
+      {% include '_workspace_chat.html' %}
     </div>
+
+    {% include '_agent_report_chat.html' %}
+    <section class="card history-panel" id="history" aria-labelledby="history-heading">
+      <div class="panel-heading"><h2 id="history-heading">История процедур</h2></div>
+      {% if history %}
+      <div class="history-list">
+        {% for item in history %}
+        <div class="history-row">
+          <strong>{{ item.procedure }}</strong>
+          {% if item.workbook_url %}
+          <div class="actions">
+            <a class="text-action" href="{{ item.workbook_url }}">Скачать свод XLSX</a>
+            <a class="text-action" href="{{ item.presentation_url }}">Скачать презентацию PPTX</a>
+          </div>
+          {% elif item.report_url %}<a class="text-action" href="{{ item.report_url }}">Открыть отчёт →</a>
+          {% else %}<span class="hint">Отчёт ещё не собран</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="hint">Результаты текущей сессии появятся здесь после разбора процедуры.</p>
+      {% endif %}
+    </section>
   </main>
   <script>
-    window.AGENT_SESSION = "{{ agent_session_id }}";
+    window.AGENT_SESSION = {{ agent_session_id|tojson }};
     window.AGENT_EMBEDDED = true;
   </script>
-  <script src="{{ url_for('static', filename='js/report-chat.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/usage-summary.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/agent.js') }}"></script>
+  {% include '_workspace_scripts.html' %}
 </body>
 </html>

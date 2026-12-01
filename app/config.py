@@ -1,8 +1,10 @@
 import os
 from pathlib import Path
 
-HOST = "127.0.0.1"
-PORT = 8443
+HOST = os.environ.get("HOST", "127.0.0.1")
+PORT = int(os.environ.get("PORT", "8443"))
+if not 1 <= PORT <= 65535:
+    raise ValueError("PORT должен быть между 1 и 65535")
 ROOT = Path(__file__).resolve().parent.parent
 
 

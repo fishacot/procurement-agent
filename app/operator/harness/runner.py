@@ -185,7 +185,10 @@ def _direct_scope_error(name: str, args: dict[str, Any], runtime: OperatorRuntim
         target = _resolved(args.get("path"))
         proc_output = _resolved(DATA_ROOT / "proc" / (runtime.procedure or "") / "output") if runtime.procedure else None
         desktop = _resolved(Path.home() / "Desktop")
-        desktop_target = target == (desktop / f"Свод_{runtime.procedure}.xlsx") if desktop and runtime.procedure else False
+        desktop_target = (
+            not runtime.restricted_sources and desktop is not None and runtime.procedure is not None
+            and target == desktop / f"Свод_{runtime.procedure}.xlsx"
+        )
         if not (target is not None and (_within(target, proc_output) or desktop_target)):
             return "Запись заблокирована: разрешён только файл этой процедуры в output или Свод_<COM>.xlsx на рабочем столе."
     return None
@@ -429,6 +432,8 @@ def _render_read_progress(progress: dict[str, dict[str, Any]], book_path: str | 
 
 def _tools_for_runtime(runtime: OperatorRuntime) -> list[dict[str, Any]]:
     allowed = _DIRECT_TOOL_NAMES if runtime.docs and runtime.bids else _PIPELINE_TOOL_NAMES
+    if runtime.restricted_sources:
+        allowed = _DIRECT_TOOL_NAMES - {"unpack_zip"}
     definitions = [
         definition
         for definition in TOOL_DEFINITIONS
@@ -442,10 +447,13 @@ def _tools_for_runtime(runtime: OperatorRuntime) -> list[dict[str, Any]]:
 class SiteAgentHarness:
     """LLM/tool loop with bounded history, exact read caching, and delivery review gates."""
 
-    def __init__(self, messages: list[dict[str, Any]], context: dict[str, Any], prompt_version: int) -> None:
+    def __init__(
+        self, messages: list[dict[str, Any]], context: dict[str, Any], prompt_version: int, *, restricted_sources: bool = False,
+    ) -> None:
         self._messages = messages
         self._context = dict(context)
         self._prompt_version = prompt_version
+        self._restricted_sources = restricted_sources
 
     @property
     def messages(self) -> list[dict[str, Any]]:
@@ -458,7 +466,10 @@ class SiteAgentHarness:
     def run_turn(self, user_text: str, form_hint: dict[str, str] | None = None) -> HarnessResult:
         turn_started = time.perf_counter()
         runtime = OperatorRuntime.from_session(self._context, form_hint)
-        message_paths = paths_from_message(user_text)
+        runtime.restricted_sources = self._restricted_sources
+        if runtime.restricted_sources and not (runtime.procedure and runtime.docs and runtime.bids):
+            return HarnessResult(reply="Для процедуры требуются назначенные сервером папки.", error="missing_source_folder")
+        message_paths = {} if runtime.restricted_sources else paths_from_message(user_text)
         if message_paths:
             runtime.docs = message_paths["docs"]
             runtime.bids = message_paths["bids"]

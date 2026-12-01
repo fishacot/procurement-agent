@@ -13,20 +13,20 @@ from collections import deque
 from io import BytesIO
 from pathlib import Path
 
-from flask import Flask, abort, redirect, render_template, request, send_file, send_from_directory, session as browser_session, url_for
+from flask import Flask, abort, g, redirect, render_template, request, send_file, send_from_directory, session as browser_session, url_for
 
 from agent.format_ru import fmt_money, fmt_pct
 from agent.extract.readers import ocr_capability
 from agent.storage import (
     InputError,
     ensure_distinct,
-    list_procedures,
     local_directory,
     normalize_procedure,
     procedure_dir,
 )
 from app.demo_fixture import demo_form, demo_paths
 from app.config import DATA_ROOT, ROOT
+from app.sso_sources import assigned_sources
 from app.jobs import get_job, snapshot, start_job
 from app.operator import create_session, llm_configured, run_turn
 from app.operator.llm import LlmError
@@ -43,11 +43,18 @@ CHAT_MESSAGE_MAX_CHARS = 20_000
 CHAT_REQUESTS_PER_MINUTE = 30
 
 
-def create_app() -> Flask:
+def create_app(*, sso_transport=None) -> Flask:
+    auth_provider = os.environ.get("AUTH_PROVIDER", "dev").strip().lower()
+    if auth_provider not in {"dev", "sso"}:
+        raise RuntimeError("AUTH_PROVIDER должен быть dev или sso.")
+    sso_enabled = auth_provider == "sso"
+    if not sso_enabled and (DATA_ROOT / "auth" / "state.sqlite3").exists():
+        raise RuntimeError("AUTH_PROVIDER=dev: используйте отдельное хранилище без данных SSO")
+
     app = Flask(__name__, template_folder="templates", static_folder="static")
     # A per-process random key is safe for the local single-process test server.
     # Production and multi-worker deployments must provide one stable secret.
-    configured_secret = (os.environ.get("FLASK_SECRET_KEY") or "").strip()
+    configured_secret = "" if sso_enabled else (os.environ.get("FLASK_SECRET_KEY") or "").strip()
     if configured_secret and len(configured_secret) < 32:
         raise RuntimeError("FLASK_SECRET_KEY must contain at least 32 characters")
     app.secret_key = configured_secret or secrets.token_hex(32)
@@ -57,13 +64,27 @@ def create_app() -> Flask:
     app.jinja_env.filters["money"] = fmt_money
     app.jinja_env.filters["pct"] = fmt_pct
 
+    auth_store = None
+    if sso_enabled:
+        from app.auth import install_sso
+
+        root_env = os.environ.get("PROCUREMENT_DATA_ROOT", "")
+        requested_root = Path(root_env).expanduser()
+        if not requested_root.is_absolute() or requested_root.resolve() != DATA_ROOT or DATA_ROOT.is_relative_to(ROOT):
+            raise RuntimeError("AUTH_PROVIDER=sso: задайте отдельный абсолютный PROCUREMENT_DATA_ROOT вне репозитория")
+        auth_store = install_sso(app, DATA_ROOT, transport=sso_transport)
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
     @app.errorhandler(413)
     def request_too_large(_error):
         return {"error": "request_too_large", "reply": "Размер запроса превышает лимит 256 КиБ."}, 413
 
     review_owners: dict[str, str] = {}
     app.extensions["review_owners"] = review_owners
-    procedure_owners: dict[str, str] = {}
+    procedure_owners = auth_store if auth_store else {}
     app.extensions["procedure_owners"] = procedure_owners
     report_chats: dict[str, dict] = {}
     app.extensions["report_chats"] = report_chats
@@ -71,11 +92,42 @@ def create_app() -> Flask:
     app.extensions["chat_rate"] = chat_rate
 
     def browser_owner() -> str:
+        if sso_enabled:
+            return g.procurement_identity.owner
         owner = browser_session.get("agent_owner")
         if not isinstance(owner, str) or len(owner) < 32:
             owner = secrets.token_urlsafe(32)
             browser_session["agent_owner"] = owner
         return owner
+
+    def procedure_history(owner: str) -> list[dict[str, str]]:
+        procedures = auth_store.procedures(owner) if auth_store else None
+        with _ACCESS_LOCK:
+            if procedures is None:
+                procedures = [procedure for procedure, current_owner in procedure_owners.items() if current_owner == owner]
+            verified = {
+                entry["procedure"]: artifact_id
+                for artifact_id, entry in report_chats.items()
+                if entry["owner"] == owner and entry.get("workbook") and not entry.get("draft_session")
+            }
+        rows = []
+        for procedure in reversed(procedures):
+            artifact_id = verified.get(procedure)
+            row = {"procedure": procedure}
+            if artifact_id:
+                row["workbook_url"] = url_for("verified_workbook", procedure=procedure, artifact_id=artifact_id)
+                row["presentation_url"] = url_for(
+                    "verified_workbook", procedure=procedure, artifact_id=artifact_id, format="pptx"
+                )
+            else:
+                try:
+                    saved_report = procedure_dir(procedure) / "output" / "analysis.json"
+                except InputError:
+                    continue
+                if saved_report.is_file():
+                    row["report_url"] = url_for("report", procedure=procedure)
+            rows.append(row)
+        return rows
 
     def get_owned_chat(session_id: str, owner_id: str):
         return get_session(session_id, owner_id=owner_id)
@@ -109,14 +161,15 @@ def create_app() -> Flask:
 
     @app.get("/")
     def index():
-        session = create_session(owner_id=browser_owner())
-        use_demo = request.args.get("demo") in {"1", "true", "yes"}
+        owner = browser_owner()
+        session = create_session(owner_id=owner, restricted_sources=sso_enabled)
+        use_demo = not sso_enabled and request.args.get("demo") in {"1", "true", "yes"}
         form = demo_form() if use_demo and demo_form() else _blank_form()
         return render_template(
             "index.html",
             error="",
             form=form,
-            history=_history(),
+            history=procedure_history(owner),
             agent_session_id=session.id,
             agent_engine="llm" if llm_configured() else "disabled",
             agent_model=active_model(),
@@ -124,12 +177,12 @@ def create_app() -> Flask:
             agent_provider_is_remote=llm_configured() and provider_is_remote(),
             agent_ocr=ocr_capability(),
             agent_prompt_version=DEFAULT_PROMPT_VERSION,
-            **_index_demo_context(),
+            **(_index_demo_context() if not sso_enabled else {}),
         )
 
     @app.get("/agent")
     def agent_page():
-        session = create_session(owner_id=browser_owner())
+        session = create_session(owner_id=browser_owner(), restricted_sources=sso_enabled)
         return render_template(
             "agent.html",
             session_id=session.id,
@@ -157,7 +210,8 @@ def create_app() -> Flask:
         if not session_id:
             return {"error": "session_required"}, 400
         owner = browser_owner()
-        if get_owned_chat(session_id, owner) is None:
+        owned_chat = get_owned_chat(session_id, owner)
+        if owned_chat is None:
             return {"error": "session_not_found", "reply": "Сессия не найдена или недоступна."}, 404
         if len(message) > CHAT_MESSAGE_MAX_CHARS:
             return {"error": "message_too_long", "reply": f"Сообщение длиннее лимита {CHAT_MESSAGE_MAX_CHARS} символов."}, 413
@@ -171,7 +225,26 @@ def create_app() -> Flask:
         if any(value is not None and not isinstance(value, str) for value in form_hint.values()):
             return {"error": "invalid_request", "reply": "Все значения полей form должны быть строками."}, 400
         procedure = (form_hint.get("procedure") or "").strip().upper()
-        if procedure:
+        if auth_store:
+            procedure = procedure or owned_chat.context.get("procedure") or ""
+            if not procedure:
+                return {"error": "procedure_required", "reply": "Укажите номер назначенной вам процедуры."}, 400
+            try:
+                procedure, docs_path, bids_path = assigned_sources(DATA_ROOT, owner, procedure)
+                workspace = DATA_ROOT / "proc" / procedure
+                if workspace.resolve() != workspace or (workspace / "output").resolve() != workspace / "output":
+                    raise InputError("Некорректный рабочий каталог.")
+                if auth_store.get(procedure) is None and workspace.exists():
+                    raise InputError("У существующей процедуры не задан владелец.")
+                if not auth_store.claim(procedure, owner):
+                    raise InputError("Недоступная процедура.")
+            except (InputError, OSError, RuntimeError):
+                return {"error": "procedure_not_available", "reply": "Процедура недоступна или её папки не подготовлены."}, 404
+            form_hint = {
+                **{key: form_hint[key] for key in ("template", "executor", "initiator", "event_date") if key in form_hint},
+                "procedure": procedure, "docs": docs_path, "bids": bids_path,
+            }
+        elif procedure:
             try:
                 procedure = normalize_procedure(procedure)
             except InputError:
@@ -324,7 +397,17 @@ def create_app() -> Flask:
     @app.post("/api/agent/mission-text")
     def agent_mission_text():
         payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return {"error": "invalid_request", "reply": "Ожидается JSON-объект запроса."}, 400
         form = payload.get("form") or {}
+        if not isinstance(form, dict):
+            return {"error": "invalid_request", "reply": "Ожидается объект form."}, 400
+        if sso_enabled:
+            try:
+                procedure = normalize_procedure(form.get("procedure") or "")
+            except (InputError, AttributeError, TypeError):
+                return {"error": "procedure_required", "reply": "Укажите номер процедуры."}, 400
+            return {"message": f"Выполни полный разбор новой закупки {procedure} по двум назначенным папкам."}
         message = user_mission_message(
             procedure=(form.get("procedure") or "").strip() or None,
             docs=(form.get("docs") or "").strip() or None,
@@ -337,15 +420,16 @@ def create_app() -> Flask:
     def analyze():
         """Разбор только через ИИ-оператор (чат). Прямой запуск формы отключён."""
         form = _read_form(request.form)
-        session = create_session(owner_id=browser_owner())
+        owner = browser_owner()
+        session = create_session(owner_id=owner, restricted_sources=sso_enabled)
         return render_template(
             "index.html",
             error=(
                 "Разбор закупок запускается только через ИИ-оператор: "
-                "заполните поля слева и нажмите «Выполнить на сайте» в чате."
+                "заполните поля и нажмите «Запустить разбор» в карточке процедуры."
             ),
             form=form,
-            history=_history(),
+            history=procedure_history(owner),
             agent_session_id=session.id,
             agent_engine="llm" if llm_configured() else "disabled",
             agent_model=active_model(),
@@ -353,7 +437,7 @@ def create_app() -> Flask:
             agent_provider_is_remote=llm_configured() and provider_is_remote(),
             agent_ocr=ocr_capability(),
             agent_prompt_version=DEFAULT_PROMPT_VERSION,
-            **_index_demo_context(),
+            **(_index_demo_context() if not sso_enabled else {}),
         ), 400
 
     @app.get("/job/<job_id>")
@@ -602,15 +686,7 @@ def _read_form(source) -> dict[str, str]:
     return form
 
 
-def _history() -> list[dict[str, object]]:
-    rows = []
-    for name in list_procedures():
-        ready = (procedure_dir(name) / "output" / "analysis.json").is_file()
-        rows.append({"procedure": name, "ready": ready})
-    return rows
-
-
-def _owns_procedure(procedure: str, owner: str, ownership: dict[str, str]) -> bool:
+def _owns_procedure(procedure: str, owner: str, ownership) -> bool:
     try:
         normalized = normalize_procedure(procedure)
     except InputError:

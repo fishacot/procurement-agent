@@ -23,15 +23,18 @@ class ChatSession:
     messages: list[dict[str, Any]] = field(default_factory=list)
     context: dict[str, Any] = field(default_factory=dict)
     usage_total: dict[str, int] = field(default_factory=dict)
+    restricted_sources: bool = False
     turn_lock: Any = field(default_factory=threading.Lock, repr=False)
 
 
 _SESSIONS: dict[str, ChatSession] = {}
 
 
-def create_session(prompt_version: int | None = None, *, owner_id: str | None = None) -> ChatSession:
+def create_session(
+    prompt_version: int | None = None, *, owner_id: str | None = None, restricted_sources: bool = False,
+) -> ChatSession:
     ver = prompt_version if prompt_version is not None else DEFAULT_PROMPT_VERSION
-    session = ChatSession(id=uuid.uuid4().hex, owner_id=owner_id, prompt_version=ver)
+    session = ChatSession(id=uuid.uuid4().hex, owner_id=owner_id, prompt_version=ver, restricted_sources=restricted_sources)
     with _LOCK:
         _SESSIONS[session.id] = session
     return session
@@ -125,7 +128,8 @@ def _run_turn(
         }
 
     effective_form_hint = dict(form_hint or {})
-    effective_form_hint.update(paths_from_message(text))
+    if not session.restricted_sources:
+        effective_form_hint.update(paths_from_message(text))
     # A stale answer submission must not reset or alter the active procurement.
     if decision_answers is not None and any(_job_key(effective_form_hint)):
         if _job_key({**session.context, **{k: v for k, v in effective_form_hint.items() if v}}) != _job_key(session.context):
@@ -167,6 +171,7 @@ def _run_turn(
         session.messages,
         dict(session.context),
         session.prompt_version,
+        restricted_sources=session.restricted_sources,
     )
     result = harness.run_turn(text, effective_form_hint)
     with _LOCK:

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if csrf_token %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
   <title>Свод {{ a.procedure }}</title>
   {% if standalone %}
   <style>{{ css }}</style>
@@ -11,27 +12,25 @@
   {% endif %}
 </head>
 <body>
-  <header class="top">
-    <div class="wrap brand">
+  {% if not standalone %}{% include '_workspace_nav.html' %}{% endif %}
+  <main class="wrap report-page" id="main">
+    <header class="page-heading">
       <div>
-        <div class="gold"></div>
         <h1>{{ a.template_label }} · {{ a.procedure }}</h1>
         <p>{{ a.docs.subject }}</p>
       </div>
       {% if not standalone %}
-      <a href="{{ url_for('index') }}">На главную</a>
+      <a class="button secondary" href="{{ url_for('index') }}#history">К истории процедур</a>
       {% endif %}
-    </div>
-  </header>
-  <main>
-    <div class="wrap grid">
+    </header>
+    <div class="grid">
       <section class="card">
         <p class="hint">{{ a.event_date }} · исполнитель: {{ a.executor }} · инициатор: {{ a.initiator }} · собрано {{ a.generated_at }}</p>
         <div class="banner">Черновой разбор для специалиста. Агент не меняет статус процедуры, не прикрепляет документы и не отправляет запросы. Бюджетная экономия не показана.</div>
         {% if not standalone %}
-        <div class="actions">
-          <a class="button" href="{{ url_for('download', procedure=a.procedure, kind='xlsx') }}">Скачать Excel</a>
-          <a class="button" href="{{ url_for('download', procedure=a.procedure, kind='pptx') }}">Скачать PowerPoint</a>
+        <div class="actions result-actions">
+          <a class="button" href="{{ url_for('download', procedure=a.procedure, kind='xlsx') }}">Скачать свод Excel</a>
+          <a class="button" href="{{ url_for('download', procedure=a.procedure, kind='pptx') }}">Скачать презентацию</a>
           <a class="button secondary" href="{{ url_for('download', procedure=a.procedure, kind='html') }}">Скачать HTML</a>
           <a class="button secondary" href="{{ url_for('download', procedure=a.procedure, kind='txt') }}">Скачать черновики</a>
           {% if report_chat_ready %}

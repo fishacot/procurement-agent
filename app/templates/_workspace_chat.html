@@ -1,0 +1,53 @@
+<section class="card chat-panel{% if embedded %} agent-embed{% endif %}" id="chat-panel" aria-labelledby="chat-heading">
+  <div class="panel-heading chat-heading">
+    {% if embedded %}<h2 id="chat-heading">Чат с агентом</h2>{% else %}<h2 id="chat-heading">Диалог</h2>{% endif %}
+    <span class="connection{% if llm_ready %} connection-ready{% endif %}" id="model-status">
+      {% if llm_ready %}Модель подключена{% else %}Модель не подключена{% endif %}
+    </span>
+  </div>
+
+  {% if provider_error %}
+  <p class="banner" role="status">{{ provider_error }}</p>
+  {% elif not llm_ready %}
+  <p class="chat-status">В этом режиме доступны форма и демоданные. Разбор и диалог требуют подключения модели.</p>
+  {% endif %}
+  {% if provider_is_remote %}
+  {% include '_provider_notice.html' %}
+  {% endif %}
+  {% if llm_ready and not ocr.pdf_ready %}
+  <p class="banner" role="note"><strong>Распознавание PDF-сканов недоступно.</strong> Проверьте неполные источники по ревью.</p>
+  {% endif %}
+
+  <div class="chat-log{% if embedded %} chat-log-compact{% endif %}" id="chat-log" role="log" aria-live="polite">
+    <div class="chat-msg assistant">
+      <div class="chat-bubble">
+        <span class="message-label">Агент по закупкам</span>
+        {% if sso_mode and not embedded %}
+        Выберите назначенную вам процедуру в форме разбора. Для уточнений по готовому своду используйте чат по отчёту.
+        {% elif sso_mode %}
+        Укажите номер назначенной вам процедуры. После запуска здесь появятся замечания, ревью и результаты.
+        {% elif embedded %}
+        Укажите номер процедуры и две папки. После запуска здесь появятся замечания, ревью и ссылки на результат.
+        {% else %}
+        Укажите номер процедуры и пути к двум папкам или начните с формы. После проверки можно будет скачать свод и задать вопросы по нему.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <form id="chat-form" class="chat-compose">
+    <label for="chat-input">Сообщение агенту</label>
+    <textarea id="chat-input" rows="2" placeholder="Например, что проверить в заявках?" {% if not llm_ready or (sso_mode and not embedded) %}disabled{% endif %}></textarea>
+    <div class="actions">
+      <button type="submit" id="chat-send" {% if not llm_ready or (sso_mode and not embedded) %}disabled{% endif %}>Отправить</button>
+    </div>
+  </form>
+  <details class="chat-diagnostics">
+    <summary>Состояние и расход токенов</summary>
+    {% if llm_ready %}<p class="hint">Модель {{ model }}, маршрут: <strong>{{ provider_label }}</strong> · регламент v{{ prompt_version }}</p>{% endif %}
+    <p class="hint" id="agent-usage-summary" aria-live="polite">Загрузка расхода токенов…</p>
+    {% if not ocr.pdf_ready %}
+    <p class="hint"><strong>Распознавание PDF-сканов недоступно.</strong> {{ ocr.reason }}</p>
+    {% endif %}
+  </details>
+</section>

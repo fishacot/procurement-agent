@@ -165,3 +165,6 @@ class ProcurementRoundTripTests(unittest.TestCase):
                 self.assertEqual(client.get(final["workbook_url"]).status_code, 200)
                 self.assertEqual(client.get(final["presentation_url"]).status_code, 200)
                 self.assertEqual(client.get(draft_url).data, draft_data)
+                self.assertIn(final["workbook_url"], client.get("/").get_data(as_text=True))
+                self.assertNotIn(final["workbook_url"], other.get("/").get_data(as_text=True))
+                self.assertEqual(other.get(final["workbook_url"]).status_code, 404)

@@ -1,69 +1,31 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ИИ-оператор закупок</title>
+  {% if csrf_token %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
+  <title>Чат с агентом · Закупки</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
-  <header class="top">
-    <div class="wrap brand">
+  {% set nav_page = 'chat' %}
+  {% include '_workspace_nav.html' %}
+  <main class="wrap workspace" id="main">
+    <section class="page-heading">
       <div>
-        <div class="gold"></div>
-        <h1>ИИ-оператор закупок</h1>
-        <p>Промпт v{{ prompt_version }}. Анализ документации и заявок с проверкой результата.</p>
+        <h1>Чат с агентом</h1>
+        <p>Разбор закупки, сверка с источниками и работа с результатом.</p>
       </div>
-      <div class="actions">
-        <a class="button secondary" href="{{ url_for('index') }}">Форма разбора</a>
-      </div>
-    </div>
-  </header>
-  <main>
-    <div class="wrap agent-layout">
-      {% if provider_error %}
-      <div class="banner">{{ provider_error }}</div>
-      {% elif not llm_ready %}
-      <div class="banner">
-        Задайте <code>OPENAI_API_KEY</code> (или <code>PROCUREMENT_LLM_API_KEY</code>) в окружении и перезапустите <code>run.py</code>.
-        Для локальной модели: <code>OPENAI_BASE_URL=http://127.0.0.1:11434/v1</code>, <code>OPENAI_MODEL=…</code>.
-      </div>
-      {% else %}
-      <p class="hint">Провайдер: <strong>{{ provider_label }}</strong>. Модель: <strong>{{ model }}</strong>. Сессия: {{ session_id[:8] }}…</p>
-      {% endif %}
-      {% if provider_is_remote %}
-      <div class="banner"><strong>Внешний API:</strong> извлечённый текст закупочных документов и заявки участников отправляются выбранному провайдеру. До запуска проверьте, что этому провайдеру разрешено передавать эти данные. Для тестов используйте обезличенный набор; бесплатная квота Gemini API запрещает чувствительные, конфиденциальные и персональные данные.</div>
-      {% endif %}
-      {% if not ocr.pdf_ready %}
-      <div class="banner"><strong>OCR сканов PDF недоступен:</strong> {{ ocr.reason }}. Сканированные страницы могут остаться непроверенными; проверьте предупреждения извлечения и независимое ревью.</div>
-      {% endif %}
-
-      <section class="card chat-panel" id="chat-panel">
-        <p class="hint" id="agent-usage-summary" aria-live="polite">Загружается накопительный расход токенов…</p>
-        <div class="chat-log" id="chat-log" aria-live="polite">
-          <div class="chat-msg assistant">
-            <div class="chat-bubble">
-              Укажите номер закупки и обе папки или запустите разбор из формы сайта.
-              По завершении откройте ревью. После успешной проверки будут доступны свод, презентация и чат по отчёту.
-            </div>
-          </div>
-        </div>
-        <form id="chat-form" class="chat-compose">
-          <textarea id="chat-input" rows="3" placeholder="Например: разбери COM21042600141, docs в data\inbox\…\docs, заявки из zip …" {% if not llm_ready %}disabled{% endif %}></textarea>
-          <div class="actions">
-            <button type="submit" id="chat-send" {% if not llm_ready %}disabled{% endif %}>Отправить</button>
-          </div>
-        </form>
-      </section>
-    </div>
-      {% include '_agent_report_chat.html' %}
+      <a class="button secondary" href="{{ url_for('index') }}">К форме процедуры</a>
+    </section>
+    {% set embedded = false %}
+    {% include '_workspace_chat.html' %}
+    {% include '_agent_report_chat.html' %}
   </main>
   <script>
-    window.AGENT_SESSION = "{{ session_id }}";
-    window.AGENT_LLM_READY = {{ "true" if llm_ready else "false" }};
+    window.AGENT_SESSION = {{ session_id|tojson }};
+    window.AGENT_LLM_READY = {{ llm_ready|tojson }};
   </script>
-  <script src="{{ url_for('static', filename='js/usage-summary.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/report-chat.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/agent.js') }}"></script>
+  {% include '_workspace_scripts.html' %}
 </body>
 </html>

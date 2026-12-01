@@ -9,3 +9,6 @@ pytesseract>=0.3.10
 Pillow>=10.0
 rarfile>=4.2
 cursor-sdk
+Authlib==1.9.10
+httpx==0.28.1
+joserfc==1.8.0

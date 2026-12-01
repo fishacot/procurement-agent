@@ -75,6 +75,9 @@ def provider_is_remote() -> bool:
 
 
 def llm_configured() -> bool:
+    default = "0" if os.environ.get("AUTH_PROVIDER", "dev").strip().lower() == "sso" else "1"
+    if os.environ.get("LLM_ENABLED", default) != "1":
+        return False
     if provider_configuration_error():
         return False
     if uses_cursor_provider():

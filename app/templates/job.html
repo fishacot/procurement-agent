@@ -7,33 +7,39 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   {% if job.status == 'running' %}
   <meta http-equiv="refresh" content="2">
-  {% elif job.status == 'done' %}
-  <meta http-equiv="refresh" content="1;url={{ url_for('report', procedure=job.procedure) }}">
   {% endif %}
 </head>
 <body>
-  <header class="top">
-    <div class="wrap brand">
+  {% include '_workspace_nav.html' %}
+  <main class="wrap workspace" id="main">
+    <div class="page-heading job-heading">
       <div>
-        <div class="gold"></div>
-        <h1>{{ job.procedure }}</h1>
-        <p>
-          {% if job.status == 'running' %}Агент читает локальные файлы.{% elif job.status == 'done' %}Готово.{% else %}Остановка.{% endif %}
+        <span class="section-kicker">ЗАДАЧА · {{ job.procedure }}</span>
+        <h1>Разбор {{ job.procedure }}</h1>
+        <p role="status" aria-live="polite">
+          {% if job.status == 'running' %}Идёт обработка документов. Страница обновляется автоматически.{% elif job.status == 'done' %}Проверка завершена. Отчёт готов к просмотру.{% else %}Обработка остановилась. Посмотрите сообщение об ошибке и повторите запуск.{% endif %}
         </p>
       </div>
-      <a href="{{ url_for('index') }}">На главную</a>
+      <a class="button secondary" href="{{ url_for('index') }}">К форме процедуры</a>
     </div>
-  </header>
-  <main>
-    <div class="wrap card">
+    <section class="card job-card" aria-labelledby="job-log-title">
+      <div class="job-status-line">
+        {% if job.status == 'running' %}<span class="job-spinner" aria-hidden="true"></span>{% else %}<span class="job-status-mark {{ 'job-status-done' if job.status == 'done' else 'job-status-error' }}" aria-hidden="true">{{ '✓' if job.status == 'done' else '!' }}</span>{% endif %}
+        <div>
+          <h2 id="job-log-title">{% if job.status == 'running' %}Агент проверяет материалы{% elif job.status == 'done' %}Разбор завершён{% else %}Разбор не завершён{% endif %}</h2>
+          <p class="hint">В журнале показаны фактически выполненные действия. Процент прогресса не отображается, потому что длительность проверки зависит от состава документов.</p>
+        </div>
+      </div>
       {% if job.error %}
-      <div class="error">{{ job.error }}</div>
+      <div class="error" role="alert">{{ job.error }}</div>
       {% endif %}
-      <div class="log">{{ job.messages | join('\n') }}</div>
+      <div class="log job-log" role="log" aria-live="polite" aria-relevant="additions text">{{ job.messages | join('\n') }}</div>
       {% if job.status == 'done' %}
-      <p><a class="button" href="{{ url_for('report', procedure=job.procedure) }}">Открыть отчёт</a></p>
+      <p class="job-result-action"><a class="button" href="{{ url_for('report', procedure=job.procedure) }}">Открыть отчёт <span aria-hidden="true">→</span></a></p>
+      {% elif job.status != 'running' %}
+      <p class="job-result-action"><a class="button secondary" href="{{ url_for('index') }}">Вернуться к форме</a></p>
       {% endif %}
-    </div>
+    </section>
   </main>
 </body>
 </html>

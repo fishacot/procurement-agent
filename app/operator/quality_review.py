@@ -740,13 +740,45 @@ def save_review(review: dict[str, Any]) -> dict[str, str]:
         rows.append(f'<tr class="{esc(item["status"])}"><td>{esc(item["title"])}</td><td>{esc(item["note"])}</td><td>{evidence}</td><td>{esc(label)}</td></tr>')
     audit_lines = "".join(f'<li>{esc(b.get("rule"))}: {esc(b.get("sheet"))}: {esc(b.get("what"))} {esc(b.get("fix"))}</li>' for b in review["audit"].get("blockers", []))
     counts = review["counts"]
-    output = f'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Ревью {esc(review['procedure'])}</title>
-<style>body{{font:14px/1.5 Segoe UI,sans-serif;background:#181818;color:#eee;margin:0}}main{{max-width:1300px;margin:auto;padding:28px}}table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #555;padding:9px;vertical-align:top;text-align:left;overflow-wrap:anywhere}}th{{background:#333}}.verified td:last-child{{color:#58d991}}.issue td:last-child{{color:#ff7b73}}.unverified td:last-child,.not_applicable td:last-child{{color:#e6be62}}.stats{{display:flex;gap:24px;flex-wrap:wrap;margin:18px 0}}small{{color:#bbb}}</style></head><body><main>
-<h1>Ревью свода {esc(review['procedure'])}</h1><p>{esc(review['method'])}</p>
-<div class="stats"><b>Подтверждено: {counts['verified']} из {len(RUBRIC)}</b><b>Замечания: {counts['issue']}</b><b>Не проверено: {counts['unverified']}</b><b>Неприменимо: {counts['not_applicable']}</b></div>
+    output = f'''<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ревью {esc(review['procedure'])}</title>
+<style>
+*{{box-sizing:border-box}} body{{margin:0;background:#f5f5f7;color:#202127;font:15px/1.5 "Segoe UI",Arial,sans-serif}}
+main{{max-width:1240px;margin:auto;padding:clamp(12px,4vw,36px)}}
+header{{background:#c6082e;color:white;border-radius:12px;padding:24px;margin-bottom:16px}}
+header p{{max-width:78ch;margin-bottom:0}} h1,h2{{line-height:1.2;margin:0 0 10px}}
+h1{{font-size:clamp(24px,4vw,40px);overflow-wrap:anywhere}}
+section{{background:#fff;border:1px solid #e4e5e9;border-radius:12px;padding:clamp(12px,2.4vw,22px);margin-bottom:16px}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-bottom:12px}}
+.stats div{{background:#f8f8fa;border:1px solid #e4e5e9;border-radius:8px;padding:10px}}
+.stats span{{display:block;font-size:13px;color:#656972}} .stats strong{{font-size:21px}}
+details{{border-top:1px solid #e4e5e9;padding-top:10px;color:#565c67;overflow-wrap:anywhere}}
+summary{{cursor:pointer;font-weight:650}}
+.table-wrap{{overflow-x:auto}} table{{border-collapse:collapse;width:100%;min-width:630px;font-size:13px}}
+td,th{{border:1px solid #e4e5e9;padding:9px;vertical-align:top;text-align:left;overflow-wrap:anywhere}}
+th{{background:#f1f1f4}} td:last-child{{font-weight:650}}
+.verified td:last-child{{color:#176448;background:#eaf6ef}} .issue td:last-child{{color:#a7193d;background:#fceef1}}
+.unverified td:last-child{{color:#715416;background:#fff8e9}}
+@media print{{body{{background:white}} main{{padding:0}} header{{background:white;color:#202127}}
+section{{padding:0;border:0}} .table-wrap{{overflow:visible}} table{{min-width:0}} tr{{break-inside:avoid}}}}
+</style></head><body><main>
+<header><h1>Ревью свода {esc(review['procedure'])}</h1><p>{esc(review['method'])}</p></header>
+<section aria-label="Итоги ревью">
+<div class="stats">
+<div><span>Подтверждено</span><strong>{counts['verified']} из {len(RUBRIC)}</strong></div>
+<div><span>Замечания</span><strong>{counts['issue']}</strong></div>
+<div><span>Не проверено</span><strong>{counts['unverified']}</strong></div>
+<div><span>Неприменимо</span><strong>{counts['not_applicable']}</strong></div>
+</div>
 <p><strong>{'Проверка завершена без отмеченных расхождений' if review['ready'] else 'Результат требует доработки или проверки'}</strong></p>
-<p><small>Книга: {esc(review['workbook'])}; SHA-256: {esc(review['workbook_sha256'])}; модель ревью: {esc(review['reviewer_model'] or 'не запускалась')}; дата UTC: {esc(review['created_at'])}</small></p>
-<p>{esc(review['reviewer_error'])}</p><h2>Проверка по требованиям</h2><table><thead><tr><th>Требование</th><th>Вывод</th><th>Источники</th><th>Статус</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
-<h2>Замечания автоматической проверки</h2><ul>{audit_lines or '<li>Замечаний по доступным правилам нет.</li>'}</ul></main></body></html>'''
+<details><summary>Сведения о проверке</summary>
+<p>Книга: {esc(review['workbook'])}<br>SHA-256: {esc(review['workbook_sha256'])}<br>Модель ревью: {esc(review['reviewer_model'] or 'не запускалась')}<br>Дата UTC: {esc(review['created_at'])}</p></details>
+<p>{esc(review['reviewer_error'])}</p></section>
+<section><h2>Проверка по требованиям</h2><div class="table-wrap" tabindex="0">
+<table><thead><tr><th scope="col">Требование</th><th scope="col">Вывод</th><th scope="col">Источники</th><th scope="col">Статус</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+</div></section>
+<section><h2>Замечания автоматической проверки</h2><ul>{audit_lines or '<li>Замечаний по доступным правилам нет.</li>'}</ul></section>
+</main></body></html>'''
     html_path.write_text(output, encoding="utf-8")
     return {"id": token, "html": str(html_path), "json": str(json_path), "url": f"/api/agent/reviews/{token}"}

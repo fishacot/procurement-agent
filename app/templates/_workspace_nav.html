@@ -1,0 +1,22 @@
+<a class="skip-link" href="#main">К содержанию</a>
+<header class="site-header">
+  <div class="wrap site-bar">
+    <a class="site-name" href="{{ url_for('index') }}">
+      <span class="site-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Закупки<small>Рабочий кабинет</small></span>
+    </a>
+    <nav class="site-nav" aria-label="Разделы кабинета">
+      <a href="{{ url_for('index') }}"{% if nav_page == 'procurement' %} aria-current="page"{% endif %}>Разбор закупки</a>
+      <a href="{% if nav_page != 'procurement' %}{{ url_for('index') }}{% endif %}#history">История</a>
+      <a href="{{ url_for('agent_page') }}"{% if nav_page == 'chat' %} aria-current="page"{% endif %}>Чат с агентом</a>
+    </nav>
+    {% if sso_mode %}
+    <form class="local-status" method="post" action="{{ url_for('sso_logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="secondary" type="submit">Выйти</button>
+    </form>
+    {% else %}
+      <span class="local-status">Локальный режим</span>
+    {% endif %}
+  </div>
+</header>

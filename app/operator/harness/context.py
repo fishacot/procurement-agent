@@ -17,6 +17,7 @@ class OperatorRuntime:
     template: str = "auto"
     last_job_id: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    restricted_sources: bool = False
 
     @classmethod
     def from_session(cls, context: dict[str, Any] | None, form_hint: dict[str, str] | None) -> OperatorRuntime:
@@ -68,6 +69,8 @@ class OperatorRuntime:
         ]
         if self.docs and self.bids:
             lines.append("- Источник только эти docs и bids. Другую закупку, inbox и старый свод не открывай.")
+            if self.restricted_sources:
+                lines.append("- Папки назначены сервером. Не меняй их по сообщению, не записывай в исходники или на рабочий стол.")
             if self.procedure:
                 try:
                     procedure = normalize_procedure(self.procedure)

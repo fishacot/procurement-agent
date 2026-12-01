@@ -517,8 +517,8 @@ class WebTests(unittest.TestCase):
         response = client.get("/")
         self.assertEqual(response.status_code, 200)
         text = response.get_data(as_text=True)
-        self.assertIn("Procurement Agent v4", text)
-        self.assertIn("Выполнить на сайте", text)
+        self.assertIn("Разбор закупки", text)
+        self.assertIn("Начать разбор", text)
         self.assertNotIn("password", text.lower())
         self.assertNotIn("пароль", text.lower())
 
